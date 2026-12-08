@@ -115,7 +115,6 @@ var emacsKeyBindings = []KeyBind{
 			consoleWriter.EraseScreen()
 			consoleWriter.CursorGoTo(0, 0)
 			debug.AssertNoError(consoleWriter.Flush())
-			IsNeedPrint = true
 		},
 	},
 }

@@ -258,6 +258,15 @@ func OptionBreakLineCallback(fn func(*Document)) Option {
 	}
 }
 
+// OptionQuitHintPrinter sets the callback that prints the host quit hint.
+// It runs on the second consecutive Ctrl+C and after Ctrl+L clears the screen.
+func OptionQuitHintPrinter(fn QuitHintPrinter) Option {
+	return func(p *Prompt) error {
+		p.quitHintPrinter = fn
+		return nil
+	}
+}
+
 // OptionSetExitCheckerOnInput set an exit function which checks if go-prompt exits its Run loop
 func OptionSetExitCheckerOnInput(fn ExitChecker) Option {
 	return func(p *Prompt) error {

@@ -8,8 +8,9 @@
 
 - `SetRaw` 会复制一份终端属性再改成原始模式。`Restore` 写回的是进入前提的模式，退出交互后终端仍然回显。
 - `IsControlC`：用户按下 Ctrl+C、当前行被放弃时置为 `true`。补全回调处理完自己的状态后应把它置回 `false`。
-- `IsNeedPrint`：Ctrl+C 换到新行，或 Ctrl+L 清屏后置为 `true`。调用方应重印自己的提示，然后把它置回 `false`。
-- Windows 上 Ctrl+C 由系统报成 `SIGINT`。这里把它当成放弃当前行，而不是退出进程；退出交互仍使用 Ctrl+D。
+- `OptionQuitHintPrinter`：注册退出提示回调。连续第二次 Ctrl+C，以及 Ctrl+L 清屏后，会调用它。未注册时改为把 `IsNeedPrint` 置为 `true`，由补全回调打印后清回 `false`。
+- 第一次 Ctrl+C 只放弃当前行并设置 `IsControlC`。中间如果按下其他键，连续计数清零。
+- Windows 上 Ctrl+C 由系统报成 `SIGINT`，按同样的规则处理，不退出进程。退出交互仍使用 Ctrl+D。
 
 ## 上游文档
 
