@@ -12,10 +12,13 @@ import (
 // The completer should clear it after resetting its own state.
 var IsControlC bool
 
-// IsNeedPrint is set when the host should reprint its banner.
-// Ctrl+C starts a new line and Ctrl+L clears the screen.
-// The completer should clear it after printing.
+// IsNeedPrint is set when the host should reprint its quit hint and no
+// QuitHintPrinter is registered. It is set on the second consecutive Ctrl+C
+// and on Ctrl+L. The completer should clear it after printing.
 var IsNeedPrint bool
+
+// QuitHintPrinter prints the host's hint for leaving interactive mode.
+type QuitHintPrinter func()
 
 // Executor is called when user input something text.
 type Executor func(string)
@@ -43,6 +46,8 @@ type Prompt struct {
 	keyBindMode       KeyBindMode
 	completionOnDown  bool
 	exitChecker       ExitChecker
+	quitHintPrinter   QuitHintPrinter
+	consecutiveCtrlC  int
 	skipTearDown      bool
 }
 
@@ -112,7 +117,7 @@ func (p *Prompt) Run() {
 				p.renderer.Render(p.buf, p.completion)
 			}
 		case <-interruptCh:
-			p.abandonLine()
+			p.onControlC()
 			p.completion.Update(*p.buf.Document())
 			p.renderer.Render(p.buf, p.completion)
 		case w := <-winSizeCh:
@@ -128,17 +133,41 @@ func (p *Prompt) Run() {
 	}
 }
 
-// abandonLine drops the current input, like Ctrl+C, and asks the host to reprint its banner.
+// abandonLine drops the current input, like Ctrl+C.
 func (p *Prompt) abandonLine() {
 	p.renderer.BreakLine(p.buf)
 	p.buf = NewBuffer()
 	p.history.Clear()
 	IsControlC = true
+}
+
+// onControlC abandons the line. The second consecutive Ctrl+C also asks for the quit hint.
+func (p *Prompt) onControlC() {
+	p.abandonLine()
+	p.consecutiveCtrlC++
+	if p.consecutiveCtrlC < 2 {
+		return
+	}
+	p.consecutiveCtrlC = 0
+	p.requestQuitHint()
+}
+
+// requestQuitHint prints the quit hint through QuitHintPrinter.
+// Without a printer, IsNeedPrint is set so the completer can print it.
+func (p *Prompt) requestQuitHint() {
+	if p.quitHintPrinter != nil {
+		p.quitHintPrinter()
+		IsNeedPrint = false
+		return
+	}
 	IsNeedPrint = true
 }
 
 func (p *Prompt) feed(b []byte) (shouldExit bool, exec *Exec) {
 	key := GetKey(b)
+	if key != ControlC {
+		p.consecutiveCtrlC = 0
+	}
 	p.buf.lastKeyStroke = key
 	// completion
 	completing := p.completion.Completing()
@@ -154,7 +183,7 @@ func (p *Prompt) feed(b []byte) (shouldExit bool, exec *Exec) {
 			p.history.Add(exec.input)
 		}
 	case ControlC:
-		p.abandonLine()
+		p.onControlC()
 	case Up, ControlP:
 		if !completing { // Don't use p.completion.Completing() because it takes double operation when switch to selected=-1.
 			if newBuf, changed := p.history.Older(p.buf); changed {
@@ -181,6 +210,9 @@ func (p *Prompt) feed(b []byte) (shouldExit bool, exec *Exec) {
 	}
 
 	shouldExit = p.handleKeyBinding(key)
+	if key == ControlL {
+		p.requestQuitHint()
+	}
 	return
 }
 

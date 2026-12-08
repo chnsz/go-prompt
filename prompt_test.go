@@ -42,11 +42,50 @@ func TestControlCSetsStateFlags(t *testing.T) {
 	if !IsControlC {
 		t.Fatal("IsControlC was not set")
 	}
-	if !IsNeedPrint {
-		t.Fatal("IsNeedPrint was not set")
+	if IsNeedPrint {
+		t.Fatal("the first Ctrl+C should not ask for the quit hint")
 	}
 	if p.buf.Text() != "" {
 		t.Fatalf("buffer = %q, want empty", p.buf.Text())
+	}
+}
+
+func TestDoubleCtrlCPrintsQuitHint(t *testing.T) {
+	IsControlC = false
+	IsNeedPrint = false
+	t.Cleanup(func() {
+		IsControlC = false
+		IsNeedPrint = false
+	})
+
+	printed := 0
+	p := newFlagTestPrompt()
+	p.quitHintPrinter = func() { printed++ }
+
+	p.feed([]byte{0x03})
+	if printed != 0 {
+		t.Fatalf("printer calls = %d after the first Ctrl+C, want 0", printed)
+	}
+	p.feed([]byte{0x03})
+	if printed != 1 {
+		t.Fatalf("printer calls = %d after the second Ctrl+C, want 1", printed)
+	}
+	if IsNeedPrint {
+		t.Fatal("IsNeedPrint stayed set after QuitHintPrinter ran")
+	}
+
+	p.feed([]byte{0x03})
+	p.feed([]byte{'x'})
+	p.feed([]byte{0x03})
+	if printed != 1 {
+		t.Fatalf("printer calls = %d after a key broke the streak, want 1", printed)
+	}
+
+	p.feed([]byte{'a'})
+	p.feed([]byte{0x03})
+	p.feed([]byte{0x03})
+	if printed != 2 {
+		t.Fatalf("printer calls = %d, want 2", printed)
 	}
 }
 
